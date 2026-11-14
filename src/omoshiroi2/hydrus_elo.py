@@ -102,9 +102,12 @@ class Hydrus:
         return cast(list[int], response["file_ids"])
 
     def load_service_key(self):
+        print("aaaaaaaaaaaaaaaa")
         services = cast(
             dict[str, dict[str, str]], self.client.get_services()["services"]
         )
+
+        print(services)
 
         for key, value in services.items():
             name = value["name"]
@@ -159,6 +162,7 @@ class Hydrus:
         self.client.set_rating(self.elo_service_key, elo, file_ids=[id])
 
     def set_league(self, id: int, league_name: str, rank: Rank):
+        self.load_service_key()
         value = int(rank) if rank != Rank.UNRANKED else None
         self.client.set_rating(
             self.league_service_keys[league_name], value, file_ids=[id]
