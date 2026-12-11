@@ -1,6 +1,6 @@
 [project]
 name = "omoshiroi2"
-version = "0.2.6"
+version = "0.2.7"
 description = "A program for ranking images/media by personal preference using an Elo rating system."
 readme = "README.md"
 authors = [

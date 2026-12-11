@@ -1,6 +1,6 @@
 import datetime
 import sqlite3
-from enum import StrEnum
+from enum import IntEnum
 from pathlib import Path
 from typing import Any, cast, override
 
@@ -12,7 +12,6 @@ from PySide6.QtCore import QLocale, QModelIndex, QPersistentModelIndex
 from PySide6.QtGui import QAction, QColor, QPainter, Qt
 from PySide6.QtSql import QSqlDatabase, QSqlQuery, QSqlQueryModel
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -21,9 +20,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QMenu,
-    QStyle,
     QStyledItemDelegate,
-    QStyleOptionButton,
     QStyleOptionViewItem,
     QTableView,
     QTextEdit,
@@ -223,10 +220,25 @@ class DateInput(QLineEdit):
         return self.date
 
 
-class State(StrEnum):
-    new = "New"
-    repeat = "Repeat"
-    completed = "Completed"
+class State(IntEnum):
+    new = 0
+    repeat = 1
+    completed = 2
+
+    @property
+    def label(self) -> str:
+        return self.name.capitalize()
+
+
+class Japanese(IntEnum):
+    ENGLISH = 0
+    AUDIO = 1
+    PICTURE = 2
+    TEXT = 3
+
+    @property
+    def label(self) -> str:
+        return self.name.capitalize()
 
 
 class Add(QDialog):
@@ -240,9 +252,11 @@ class Add(QDialog):
             database, "SELECT DISTINCT kind FROM media"
         )
         self.release: DateInput = DateInput()
-        self.japanese: QCheckBox = QCheckBox()
+        self.japanese: QComboBox = QComboBox()
+        self.japanese.addItems([mining.label for mining in Japanese])
+        self.japanese.setCurrentIndex(1)
         self.state: QComboBox = QComboBox()
-        self.state.addItems([state for state in State])
+        self.state.addItems([state.label for state in State])
         self.note: QTextEdit = QTextEdit()
 
         buttons = QDialogButtonBox(
@@ -360,38 +374,18 @@ class PlayOmoshiroi(Play):
         return files
 
 
-class BoolDelegate(QStyledItemDelegate):
-    @override
-    def paint(
-        self,
-        painter: QPainter,
-        option: QStyleOptionViewItem,
-        index: QModelIndex | QPersistentModelIndex,
-    ):
-        value = bool(cast(int, index.data(Qt.ItemDataRole.DisplayRole)))
-        checkbox = QStyleOptionButton()
-        if value:
-            checkbox.state = QStyle.StateFlag.State_On
-        style = option.widget.style()
-        checkbox.rect = style.subElementRect(
-            QStyle.SubElement.SE_CheckBoxIndicator, checkbox, option.widget
-        )
-        checkbox.rect.moveCenter(option.rect.center())
-        style.drawControl(
-            QStyle.ControlElement.CE_CheckBox, checkbox, painter, option.widget
-        )
-
-
 class StateDelegate(QStyledItemDelegate):
     @override
     def displayText(self, value: Any, locale: QLocale | QLocale.Language) -> str:  # pyright: ignore[reportAny]
-        state = cast(int, value)
-        if state == 0:
-            return "new"
-        elif state == 1:
-            return "repeat"
-        else:
-            return "completed"
+        state = State(cast(int, value))
+        return state.label
+
+
+class MiningDelegate(QStyledItemDelegate):
+    @override
+    def displayText(self, value: Any, locale: QLocale | QLocale.Language) -> str:  # pyright: ignore[reportAny]
+        mining = Japanese(cast(int, value))
+        return mining.label
 
 
 class RankDelegate(QStyledItemDelegate):
@@ -457,7 +451,7 @@ ORDER BY COALESCE(rank.rank, 0) DESC, media.elo DESC""")
 
         self.table_view: QTableView = QTableView(self)
         self.table_view.setModel(self.model)
-        self.table_view.setItemDelegateForColumn(5, BoolDelegate(self.table_view))
+        self.table_view.setItemDelegateForColumn(5, MiningDelegate(self.table_view))
         self.table_view.setItemDelegateForColumn(6, StateDelegate(self.table_view))
         self.table_view.setItemDelegateForColumn(8, RankDelegate(self.table_view))
 
@@ -576,7 +570,7 @@ ALTER TABLE media DROP COLUMN rank;
 PRAGMA user_version = 2;
 COMMIT;""")
         if version == 2:
-            print("Migrate the database to version 2")
+            print("Migrate the database to version 3")
             _ = self.database.execute_script("""BEGIN;
 CREATE TABLE "asset" (
 	"path"	TEXT NOT NULL UNIQUE
@@ -631,7 +625,7 @@ COMMIT;""")
                     dialog.name.currentText(),
                     dialog.kind.currentText(),
                     dialog.release.text(),
-                    dialog.japanese.isChecked(),
+                    dialog.japanese.currentIndex(),
                     dialog.state.currentIndex(),
                     dialog.note.toPlainText().strip() or None,
                 ),
