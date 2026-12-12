@@ -12,6 +12,7 @@ from PySide6.QtCore import QLocale, QModelIndex, QPersistentModelIndex
 from PySide6.QtGui import QAction, QColor, QPainter, Qt
 from PySide6.QtSql import QSqlDatabase, QSqlQuery, QSqlQueryModel
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -20,6 +21,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QMenu,
+    QStyle,
+    QStyleOptionButton,
     QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableView,
@@ -221,9 +224,9 @@ class DateInput(QLineEdit):
 
 
 class State(IntEnum):
-    new = 0
-    repeat = 1
-    completed = 2
+    NEW = 0
+    REPEAT = 1
+    COMPLETED = 2
 
     @property
     def label(self) -> str:
@@ -257,6 +260,7 @@ class Add(QDialog):
         self.japanese.setCurrentIndex(1)
         self.state: QComboBox = QComboBox()
         self.state.addItems([state.label for state in State])
+        self.offline: QCheckBox = QCheckBox()
         self.note: QTextEdit = QTextEdit()
 
         buttons = QDialogButtonBox(
@@ -272,6 +276,7 @@ class Add(QDialog):
         layout.addRow("Release", self.release)
         layout.addRow("Japanese", self.japanese)
         layout.addRow("State", self.state)
+        layout.addRow("Offline", self.offline)
         layout.addRow("Note", self.note)
         layout.addRow(buttons)
 
@@ -408,6 +413,28 @@ class RankDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class BoolDelegate(QStyledItemDelegate):
+    @override
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ):
+        value = bool(cast(int, index.data(Qt.ItemDataRole.DisplayRole)))
+        checkbox = QStyleOptionButton()
+        if value:
+            checkbox.state = QStyle.StateFlag.State_On
+        style = option.widget.style()
+        checkbox.rect = style.subElementRect(
+            QStyle.SubElement.SE_CheckBoxIndicator, checkbox, option.widget
+        )
+        checkbox.rect.moveCenter(option.rect.center())
+        style.drawControl(
+            QStyle.ControlElement.CE_CheckBox, checkbox, painter, option.widget
+        )
+
+
 class Show(QWidget):
     def __init__(self, database: Database, league_name: str):
         super().__init__()
@@ -433,6 +460,7 @@ class Show(QWidget):
     media.elo,
     media.japanese,
     media.state,
+    media.offline,
     media.note,
     COALESCE(rank.rank, 0) AS rank
 FROM media
@@ -453,7 +481,8 @@ ORDER BY COALESCE(rank.rank, 0) DESC, media.elo DESC""")
         self.table_view.setModel(self.model)
         self.table_view.setItemDelegateForColumn(5, MiningDelegate(self.table_view))
         self.table_view.setItemDelegateForColumn(6, StateDelegate(self.table_view))
-        self.table_view.setItemDelegateForColumn(8, RankDelegate(self.table_view))
+        self.table_view.setItemDelegateForColumn(7, BoolDelegate(self.table_view))
+        self.table_view.setItemDelegateForColumn(9, RankDelegate(self.table_view))
 
         layout = QHBoxLayout(self)
         self.setLayout(layout)
@@ -577,6 +606,12 @@ CREATE TABLE "asset" (
 ) STRICT;
 PRAGMA user_version = 3;
 COMMIT;""")
+        if version == 3:
+            print("Migrate the database to version 4")
+            _ = self.database.execute_script("""BEGIN;
+ALTER TABLE media ADD COLUMN offline INTEGER NOT NULL DEFAULT 0;
+PRAGMA user_version = 4;
+COMMIT;""")
 
     def setup_menu(self, menu: QMenu):
         menu.addAction(self.season_action)
@@ -619,8 +654,8 @@ COMMIT;""")
         dialog = Add(self.database)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             _ = self.database.execute(
-                """INSERT INTO media (name, kind, release, japanese, state, note)
-       VALUES (?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO media (name, kind, release, japanese, state, note, offline)
+       VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (
                     dialog.name.currentText(),
                     dialog.kind.currentText(),
@@ -628,6 +663,7 @@ COMMIT;""")
                     dialog.japanese.currentIndex(),
                     dialog.state.currentIndex(),
                     dialog.note.toPlainText().strip() or None,
+                    dialog.offline.isChecked(),
                 ),
             )
 
