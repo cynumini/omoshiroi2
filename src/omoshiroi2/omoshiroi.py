@@ -22,8 +22,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QStyle,
-    QStyleOptionButton,
     QStyledItemDelegate,
+    QStyleOptionButton,
     QStyleOptionViewItem,
     QTableView,
     QTextEdit,
@@ -368,7 +368,7 @@ class PlayOmoshiroi(Play):
                 File(
                     id,
                     cast(int, row[4]),
-                    Rank(row[8]),
+                    Rank(row[9]),
                     size,
                     None,
                     cast(str, row[1]),
